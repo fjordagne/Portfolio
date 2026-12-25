@@ -17,7 +17,8 @@ function setTheme(theme) {
   root.dataset.theme = state.theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", state.theme === "light" ? "#eceeeb" : "#080e15");
   if (themeButton) {
-    themeButton.setAttribute("aria-label", state.theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+    themeButton.title = state.theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+    themeButton.setAttribute("aria-label", themeButton.title);
   }
   updateScene();
 }
@@ -42,7 +43,7 @@ function setMotion() {
     const label = reducedMotion.matches ? "Scene motion reduced by system preference" :
       state.motion ? "Pause scene motion" : "Resume scene motion";
     motionButton.setAttribute("aria-label", label);
-    motionButton.querySelector("[data-motion-mark]").textContent = state.motion ? "Ⅱ" : "▷";
+    motionButton.title = label;
   }
   updateScene();
 }
@@ -58,6 +59,8 @@ reducedMotion.addEventListener("change", setMotion);
 setMotion();
 
 if (chapters.length) {
+  const reelBox = document.querySelector("[data-hero-reel]");
+  const header = document.querySelector(".site-header");
   let scheduled = false;
   function findChapter() {
     scheduled = false;
@@ -66,6 +69,11 @@ if (chapters.length) {
     chapters.forEach((section) => {
       if (section.getBoundingClientRect().top <= focusLine) active = section;
     });
+    // The mobile reel sits below the copy. It can still be in view when the
+    // next chapter crosses the focus line, so let it leave the screen first.
+    if (active.dataset.chapter === "case" && reelBox?.getBoundingClientRect().bottom > header.offsetHeight) {
+      active = chapters[0];
+    }
     const chapter = active.dataset.chapter;
     const bounds = active.getBoundingClientRect();
     const progress = Math.max(0, Math.min(1, -bounds.top / Math.max(1, bounds.height)));
@@ -96,6 +104,7 @@ if (chapters.length) {
   window.addEventListener("resize", scheduleChapter, { passive: true });
   window.addEventListener("hashchange", scheduleChapter);
   window.addEventListener("load", scheduleChapter);
+  new ResizeObserver(scheduleChapter).observe(document.querySelector("main"));
   findChapter();
 }
 
@@ -140,17 +149,67 @@ if (tablist) {
 }
 
 const hasModifier = (event) => event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+const features = [...document.querySelectorAll("[data-video]")];
+function showFeature(active) {
+  for (const item of features) {
+    item.hidden = item !== active;
+    if (item.hidden) {
+      item.querySelector("iframe")?.remove();
+      item.querySelector(".poster").hidden = false;
+    }
+  }
+}
+
+if (features.length) {
+  const fromHash = () => features.find(item => "#" + item.id === location.hash);
+  showFeature(fromHash() || features[0]);
+  window.addEventListener("hashchange", () => {
+    const next = fromHash();
+    if (next) showFeature(next);
+  });
+  for (const item of features) {
+    const poster = item.querySelector(".poster");
+    item.querySelector(".switch-video").addEventListener("click", event => {
+      if (hasModifier(event)) return;
+      event.preventDefault();
+      const next = document.querySelector(event.currentTarget.hash);
+      showFeature(next);
+      history.replaceState(null, "", "#" + next.id);
+      next.querySelector("h3").focus({ preventScroll: true });
+      next.scrollIntoView({ block: "start" });
+    });
+    poster.addEventListener("click", event => {
+      if (hasModifier(event)) return;
+      event.preventDefault();
+      const frame = document.createElement("iframe");
+      frame.title = item.querySelector("h3").textContent;
+      frame.allow = "autoplay; encrypted-media; picture-in-picture; web-share";
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.src = "https://www.youtube-nocookie.com/embed/" + item.dataset.video + "?autoplay=1&playsinline=1";
+      poster.hidden = true;
+      poster.after(frame);
+      frame.focus({ preventScroll: true });
+    });
+  }
+}
+
 const reel = document.querySelector("[data-hero-reel]");
 if (reel) {
   const shots = [...document.querySelectorAll("[data-shot]")];
   const frames = reel.dataset.reelFrames.split(" ").map(Number);
-  const reelTitle = reel.querySelector("[data-reel-title]");
+  const reelTitle = document.querySelector("[data-reel-title]");
+  document.querySelector("[data-reel-caption]").hidden = reel.hidden;
+  document.querySelector("[data-reel-link]").addEventListener("click", event => {
+    if (!hasModifier(event)) shots[frames[state.reel]].click();
+  });
 
   function selectFrame(index) {
     const selected = (index + frames.length) % frames.length;
     if (state.reel === selected) return;
     state.reel = selected;
-    reelTitle.textContent = `${shots[frames[selected]].dataset.name}, ${selected + 1} of ${frames.length}`;
+    reelTitle.textContent = shots[frames[selected]].dataset.name;
+    document.querySelector("[data-reel-index]").textContent = String(selected + 1).padStart(2, "0");
     updateScene();
   }
 
@@ -173,6 +232,25 @@ if (gallery) {
   const original = gallery.querySelector("[data-art-original]");
   const shots = [...document.querySelectorAll("[data-shot]")];
   const modes = [...gallery.querySelectorAll("[data-art-mode]")];
+  const slider = gallery.querySelector("#art-width");
+  const output = gallery.querySelector("output");
+  let ratio = .81;
+  function resizePreview() {
+    const portrait = artStage.classList.contains("is-portrait");
+    const max = Math.floor(artBay.clientWidth * (portrait ? (matchMedia("(max-width: 46rem)").matches ? .41 : .34) : 1));
+    if (!max) return;
+    slider.min = Math.min(144, Math.floor(max * .56));
+    slider.max = max;
+    slider.value = Math.round(max * ratio);
+    artStage.style.setProperty("--preview", slider.value + "px");
+    output.textContent = slider.disabled ? "Full composition" : slider.value + " px";
+    slider.setAttribute("aria-valuetext", slider.value + " pixels");
+  }
+  slider.addEventListener("input", () => {
+    ratio = slider.valueAsNumber / Number(slider.max);
+    resizePreview();
+  });
+  new ResizeObserver(resizePreview).observe(artBay);
   let outgoingArt;
 
   function setRegion(region, coords) {
@@ -210,10 +288,14 @@ if (gallery) {
       else item.removeAttribute("aria-current");
     });
     featured.src = image.src;
+    artBay.style.setProperty("--light-source", 'url("' + image.src + '")');
+    gallery.querySelector('[data-art-region="title"]').classList.toggle("top-label", Number(shot.dataset.type.split(" ")[1]) < 18);
     featured.alt = image.alt;
     featured.width = Number(image.getAttribute("width"));
     featured.height = Number(image.getAttribute("height"));
     artStage.classList.toggle("is-portrait", featured.height > featured.width);
+    resizePreview();
+    gallery.querySelector('[data-art-region="title"] span').textContent = shot.dataset.detail || "Headline";
     title.textContent = shot.dataset.name;
     note.textContent = shot.dataset.note;
     original.href = shot.href;
@@ -227,14 +309,26 @@ if (gallery) {
   function selectMode(mode) {
     artStage.classList.toggle("is-feed", mode === "feed");
     artStage.classList.toggle("is-composition", mode === "composition");
+    slider.disabled = mode !== "feed";
+    resizePreview();
     modes.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.artMode === mode)));
   }
 
   shots.forEach((shot, index) => {
+    shot.addEventListener("keydown", event => {
+      if (hasModifier(event) || !["ArrowRight", "ArrowLeft"].includes(event.key)) return;
+      event.preventDefault();
+      const next = (index + (event.key === "ArrowRight" ? 1 : -1) + shots.length) % shots.length;
+      selectArt(next);
+      shots[next].focus({ preventScroll: true });
+    });
     shot.addEventListener("click", (event) => {
       if (hasModifier(event)) return;
       event.preventDefault();
       selectArt(index);
+      if (event.isTrusted && artBay.getBoundingClientRect().top < 0) {
+        artBay.scrollIntoView({ block: "start" });
+      }
     });
   });
   modes.forEach((button) => button.addEventListener("click", () => selectMode(button.dataset.artMode)));
@@ -255,6 +349,9 @@ if (steps && readout) {
     });
     readout.querySelector("[data-step-title]").textContent = items[index].querySelector("button").textContent;
     readout.querySelector("[data-step-copy]").textContent = items[index].querySelector("p").textContent;
+    if (state.motion && state.step !== index) {
+      readout.animate([{ opacity: .35, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" });
+    }
     state.step = index;
     updateScene();
   }

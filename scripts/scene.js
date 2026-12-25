@@ -6,11 +6,8 @@
   const tau = Math.PI * 2;
   const pointCount = 1250;
   const ambientPointStart = pointCount * .88;
-  const artworks = [
-    "long-openai", "long-hacking-gadgets", "long-hacked",
-    "long-editorial-investigation", "short-linkedin", "short-spygram"
-  ];
-  const images = new Map();
+  const artworks = Array.from(document.querySelectorAll("[data-shot] img"));
+
   const state = { chapter: "intro", progress: 0, reel: 0, signal: 0, artwork: 0, step: 0, motion: true, theme: "dark" };
   const geometry = new Map();
   const layers = new Map();
@@ -28,6 +25,7 @@
   let hoveredFrame = -1;
   const stepIconPositions = [];
   let swipeOrigin;
+  let dragOrigin;
   let swipeFinished = -Infinity;
   let width = 1;
   let height = 1;
@@ -52,9 +50,6 @@
     return r - Math.floor(r);
   };
   const channelEnds = [[2.85, -1.38, .08], [2.85, 0, -.17], [2.85, 1.38, .05]];
-  const stepPoints = Array.from({ length: 5 }, (_, i) => [
-    -3.65 + i * 1.82, Math.sin(i * 1.31) * .54, Math.cos(i * 1.2) * .72
-  ]);
   const stepIcons = [
     "M2 12Q12-1 22 12Q12 25 2 12Z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z", // Observe
     "M16 10a6 6 0 1 0-12 0 6 6 0 0 0 12 0Z M14.3 14.3 21 21", // Diagnose
@@ -63,12 +58,12 @@
     "M12 3v3 M12 14v7 M4 6h13l4 4-4 4H4Z" // Recommend
   ].map((data) => new Path2D(data));
   const palette = {
-    dark: { blue: [140, 237, 240], peach: [245, 183, 155], gold: [225, 202, 136] },
-    light: { blue: [8, 101, 121], peach: [138, 66, 41], gold: [115, 83, 25] }
+    dark: { blue: [140, 237, 240], gold: [225, 202, 136] },
+    light: { blue: [8, 101, 121], gold: [115, 83, 25] }
   };
 
   function sceneInk(chapter, theme) {
-    const tone = chapter === "packaging" ? "peach" : chapter === "process" ? "gold" : "blue";
+    const tone = chapter === "process" ? "gold" : "blue";
     return palette[theme][tone];
   }
 
@@ -118,11 +113,6 @@
       const next = sides[(Math.floor(p) + 1) % 4];
       return [mix(at[0], next[0], p % 1) + layer * .43, mix(at[1], next[1], p % 1) - layer * .16, layer * .57];
     }
-    if (chapter === "process") {
-      const [x, y, z] = stepPoints[i % 5];
-      const radius = .33 + radial * .27;
-      return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z + Math.cos(angle * 2) * .24];
-    }
 
     return [(noise(i + 81) - .5) * 10, (noise(i + 91) - .5) * 5.8, (noise(i + 101) - .5) * 4.5];
   }
@@ -142,16 +132,6 @@
     origin[i * 3] = (noise(i + 61) - .5) * 13;
     origin[i * 3 + 1] = (noise(i + 72) - .5) * 7.8;
     origin[i * 3 + 2] = (noise(i + 83) - .5) * 9.2;
-  }
-
-  function imageFor(index) {
-    if (!images.has(index)) {
-      const image = new Image();
-      image.onload = requestPaint;
-      image.src = "assets/work/" + artworks[index] + ".webp";
-      images.set(index, image);
-    }
-    return images.get(index);
   }
 
   function moveReel(elapsed) {
@@ -219,7 +199,7 @@
 
   // Camera-space projection used by the points, lines, and textured planes.
   function makeCamera(time, elapsed) {
-    const compact = width < 770;
+    const compact = stackedSteps.matches;
     const composition = {
       intro: [.735, .455], case: [.72, .43], analysis: [.49, .47],
       packaging: [.69, .47], process: [.51, .67], contact: [.765, .48]
@@ -227,16 +207,15 @@
     const bounds = sceneWindows.get(state.chapter)?.getBoundingClientRect();
     const anchored = bounds?.width > 0 && bounds.height > 0;
     const desiredX = anchored ? (bounds.left + bounds.width / 2) / width : compact ? .52 : composition[0];
-    const verticalAnchor = state.chapter === "process" && !compact ? .37 : .5;
-    const desiredY = anchored ? (bounds.top + bounds.height * verticalAnchor) / height : compact ? (state.chapter === "intro" ? .635 : .57) : composition[1];
+    const desiredY = anchored ? (bounds.top + bounds.height * .5) / height : compact ? (state.chapter === "intro" ? .635 : .57) : composition[1];
     let desiredFocal = Math.min(height * .96, width * (compact ? .73 : .72));
     if (anchored) {
-      const ratio = state.chapter === "intro" ? (compact ? 1.2 : 1.19) : state.chapter === "analysis" ? 1.07 : .84;
+      const ratio = state.chapter === "intro" ? (compact ? .98 : 1.05) : state.chapter === "analysis" ? 1.07 : .84;
       const heightLimit = state.chapter === "intro" ? 1.92 : 5.3;
       desiredFocal = Math.min(bounds.width * ratio, bounds.height * heightLimit);
     }
     const desiredEntry = state.chapter === "intro" && state.motion ? (1 - blend) * .47 : 0;
-    const settle = state.motion ? catchUp(elapsed, 245) : 1;
+    const settle = state.motion && !anchored ? catchUp(elapsed, 245) : 1;
     cameraFocus ||= { x: desiredX, y: desiredY, focal: desiredFocal, entry: desiredEntry };
     cameraFocus.x = mix(cameraFocus.x, desiredX, settle);
     cameraFocus.y = mix(cameraFocus.y, desiredY, settle);
@@ -245,7 +224,7 @@
     const focusX = cameraFocus.x * width;
     const focusY = cameraFocus.y * height;
     const { focal, entry: entering } = cameraFocus;
-    const yaw = .13 + pointer.liveX * (compact ? .12 : .22) + Math.sin(time * .41) * (state.motion ? .08 : 0) + entering;
+    const yaw = .13 + pointer.liveX * (compact ? .08 : .14) + Math.sin(time * .41) * (state.motion ? .08 : 0) + entering;
     const pitch = -.12 + pointer.liveY * (compact ? .10 : .17) + Math.sin(time * .32) * (state.motion ? .05 : 0);
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -284,22 +263,54 @@
     for (let j = -1; j <= 7; j++) path([project(-7, 2.17, j), project(7, 2.17, j)], ink, visibility);
   }
 
-  function layoutSteps(project) {
-    const positions = stepPoints.map((point) => project(...point));
-    if (!stackedSteps.matches) return { positions };
-    const offsets = stepControls.map((control, i) => {
-      const bounds = control.getBoundingClientRect();
-      const [x, y, scale] = positions[i];
-      const iconX = bounds.left + 25;
-      const iconY = bounds.top + bounds.height / 2;
-      positions[i] = [iconX, iconY, scale];
-      return [iconX - x, iconY - y];
+  // Tie the diagram to its controls, even during a fast scroll or a camera transition.
+  const stepGlow = stepControls.map((_, index) => Number(index === 0));
+  function drawProcess(time, elapsed) {
+    const compact = stackedSteps.matches;
+    const field = sceneWindows.get("process").getBoundingClientRect();
+    const bounds = stepControls.map(control => control.getBoundingClientRect());
+    stepIconPositions.length = 0;
+    if (bounds[0].top - field.height > height || bounds.at(-1).bottom < 0) return;
+    const gold = sceneInk("process", state.theme);
+    const radius = compact ? 19 : Math.min(field.height * .29, bounds[0].width * .3, 52);
+    const positions = bounds.map((box, i) => {
+      const x = box.left + (compact ? 25 : box.width / 2);
+      const y = compact ? box.top + box.height / 2 :
+        field.top + field.height * (.48 + .105 * Math.sin(i * 1.45));
+      stepGlow[i] = mix(stepGlow[i], Number(i === state.step), state.motion ? catchUp(elapsed, 130) : 1);
+      return [x, y, compact ? 48 : 65];
     });
-    return { positions, offsets };
+
+    // Break the connecting line around each orbit to keep the symbols legible.
+    positions.forEach(([x, y], i) => {
+      const emphasis = stepGlow[i];
+      if (i) {
+        const [px, py] = positions[i - 1];
+        const gap = radius * 1.13 / Math.hypot(x - px, y - py);
+        path([[mix(px, x, gap), mix(py, y, gap)], [mix(x, px, gap), mix(y, py, gap)]],
+          rgb(gold), i <= state.step ? .9 : .31, i <= state.step ? 1.6 : 1);
+      }
+      ctx.strokeStyle = ctx.fillStyle = rgb(gold);
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = .15 + .42 * emphasis;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, tau);
+      ctx.stroke();
+      const count = compact ? 65 : 180;
+      for (let n = 0; n < count; n++) {
+        const angle = n * 2.4 + time * (.17 + (n % 5) * .015) + i;
+        const r = radius * (1 + .13 * Math.sin(n * 53 + time + i) + .04 * Math.cos(3 * angle));
+        const size = (n % 17 ? 1.15 : 2.1) * (compact ? .78 : 1) * (1 + emphasis * .32);
+        ctx.globalAlpha = (.27 + emphasis * .68) * (.7 + .3 * Math.sin(n + time));
+        ctx.fillRect(x + Math.cos(angle) * r - size / 2, y + Math.sin(angle) * r - size / 2, size, size);
+      }
+    });
+    drawStepIcons(positions, { theme: state.theme, stepGlow, opacity: 1 });
   }
 
-  function wire(project, ink, time, layer, processPositions) {
-    const strength = layer.opacity;
+  function wire(project, ink, time, layer) {
+    const strength = layer.opacity * (layer.chapter === "intro"
+      ? smooth(clamp(reel.getBoundingClientRect().bottom / reel.clientHeight)) : 1);
     if (layer.chapter === "intro") {
       for (let j = 0; j < 12; j++) {
         const strand = Array.from({ length: 37 }, (_, k) => {
@@ -323,9 +334,6 @@
         ctx.arc(x, y, active ? 5 : 2.8, 0, tau);
         ctx.fill();
       }
-    } else if (layer.chapter === "process") {
-      path(processPositions, ink, strength * .41);
-      path(processPositions.slice(0, layer.step + 1), ink, strength * .88, 1.9);
     }
   }
 
@@ -362,92 +370,44 @@
     });
   }
 
-  // A textured quad is split into smaller triangles to preserve its perspective.
-  function textureTriangle(image, first, second, third, u0, v0, u1, v1, u2, v2) {
-    const den = u0 * (v1 - v2) + u1 * (v2 - v0) + u2 * (v0 - v1);
-    const row = (index) => {
-      const a = first[index], b = second[index], c = third[index];
-      return [
-        (a * (v1 - v2) + b * (v2 - v0) + c * (v0 - v1)) / den,
-        (a * (u2 - u1) + b * (u0 - u2) + c * (u1 - u0)) / den,
-        (a * (u1 * v2 - u2 * v1) + b * (u2 * v0 - u0 * v2) + c * (u0 * v1 - u1 * v0)) / den
-      ];
-    };
-    const x = row(0), y = row(1);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(first[0], first[1]);
-    ctx.lineTo(second[0], second[1]);
-    ctx.lineTo(third[0], third[1]);
-    ctx.closePath();
-    ctx.clip();
-    ctx.transform(x[0], y[0], x[1], y[1], x[2], y[2]);
-    ctx.drawImage(image, 0, 0);
-    ctx.restore();
-  }
+  // Project each cover as one surface. Using the inverse scales as homogeneous
+  // weights keeps all four corners aligned without seams between triangles.
+  const covers = reelFrames.map(index => {
+    const surface = document.createElement("div");
+    surface.className = "reel-surface";
+    surface.hidden = true;
+    const img = new Image();
+    img.alt = "";
+    img.src = artworks[index].src;
+    surface.append(img);
+    canvas.after(surface);
+    return surface;
+  });
 
-  function plane(project, data, ink, reveal, light, hover = 0) {
+  function plane(project, data, ink, reveal, light, i) {
     const [index, x, y, z, w, tilt, flip, opacity] = data;
-    const image = imageFor(index);
-    const sizeY = w * (index >= 4 ? 16 / 9 : 9 / 16);
-    const c = Math.cos(tilt), s = Math.sin(tilt);
-    const roll = flip * .105;
+    const surface = covers[i];
+    const ratio = Number(artworks[index].getAttribute("width")) / Number(artworks[index].getAttribute("height"));
+    const c = Math.cos(tilt), s = Math.sin(tilt), roll = flip * .105;
     const getPoint = (u, v) => {
       const xx = (u - .5) * w;
-      const yy = (v - .5) * sizeY;
+      const yy = (v - .5) * w / ratio;
       return project(x + xx * c + yy * roll, y + yy - xx * roll, z + xx * s + (1 - reveal) * 3);
     };
-    const columns = width < 700 ? 3 : 4;
-    const rows = width < 700 ? 2 : 3;
-    const gridPoints = Array.from({ length: rows + 1 }, (_, row) => (
-      Array.from({ length: columns + 1 }, (_, col) => getPoint(col / columns, row / rows))
-    ));
-    const perimeter = [gridPoints[0][0], gridPoints[0][columns], gridPoints[rows][columns], gridPoints[rows][0], gridPoints[0][0]];
-
-    if (image.complete && image.naturalWidth && reveal > .03) {
-      ctx.globalAlpha = reveal * opacity;
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col < columns; col++) {
-          const ul = gridPoints[row][col], ur = gridPoints[row][col + 1];
-          const ll = gridPoints[row + 1][col], lr = gridPoints[row + 1][col + 1];
-          const u0 = col * image.naturalWidth / columns;
-          const u1 = (col + 1) * image.naturalWidth / columns;
-          const v0 = row * image.naturalHeight / rows;
-          const v1 = (row + 1) * image.naturalHeight / rows;
-          textureTriangle(image, ul, ur, lr, u0, v0, u1, v0, u1, v1);
-          textureTriangle(image, ul, lr, ll, u0, v0, u1, v1, u0, v1);
-        }
-      }
-    }
+    const a = getPoint(0, 0), b = getPoint(1, 0), d = getPoint(0, 1);
+    const axis = (p, size) => {
+      const k = a[2] / p[2];
+      return [(p[0] * k - a[0]) / size, (p[1] * k - a[1]) / size, 0, (k - 1) / size];
+    };
+    const matrix = [...axis(b, 640), ...axis(d, 360), 0, 0, 1, 0, a[0], a[1], 0, 1];
     const center = getPoint(.5, .5);
-    const lighting = illuminationAt(center[0], center[1], light) * (.55 + .45 * light.strength);
-    if (reveal > .03 && (lighting > .01 || light.strength > .12)) {
-      const radius = light.radius * .84;
-      const reflection = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, radius);
-      reflection.addColorStop(0, ink);
-      reflection.addColorStop(.32, ink);
-      reflection.addColorStop(1, "#0000");
-      ctx.save();
-      ctx.beginPath();
-      perimeter.forEach(([px, py], corner) => corner ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
-      ctx.closePath();
-      ctx.clip();
-      ctx.globalCompositeOperation = state.theme === "dark" ? "screen" : "multiply";
-      ctx.globalAlpha = reveal * opacity * (.045 + .17 * light.strength) * (state.theme === "dark" ? 1 : .56);
-      ctx.fillStyle = reflection;
-      ctx.fillRect(light.x - radius, light.y - radius, radius * 2, radius * 2);
-      ctx.restore();
-    }
-    path(perimeter, ink, clamp(reveal * opacity * (.58 + lighting * .38) + hover * .48),
-      1.05 + lighting * 1.3 + hover * 1.65);
-    if (light.strength > .035) {
-      const rim = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, light.radius * .66);
-      rim.addColorStop(0, state.theme === "dark" ? "#e9ffff" : ink);
-      rim.addColorStop(.25, ink);
-      rim.addColorStop(1, "#0000");
-      path(perimeter, rim, reveal * opacity * light.strength * .82, 2);
-    }
-    return perimeter;
+    const shine = illuminationAt(center[0], center[1], light) * light.strength;
+    surface.style.transform = "matrix3d(" + matrix.join(",") + ")";
+    surface.style.opacity = reveal * opacity;
+    surface.style.color = ink;
+    surface.style.setProperty("--sheen", .05 + reelGlow[i] * .12 + shine * .14);
+    surface.style.setProperty("--shine-x", (50 + 55 * pointer.liveX) + "%");
+    return [a, b, getPoint(1, 1), d];
   }
 
   function blendLayers(elapsed) {
@@ -455,13 +415,6 @@
     const active = layers.get(state.chapter);
     Object.assign(active, state, { travel: cameraTravel, phase: reelMotion.phase, selectedAt: selectionStarted });
     const settle = state.motion ? catchUp(elapsed, 325) : 1;
-    if (state.chapter === "process") {
-      active.stepGlow ??= stepPoints.map((_, i) => Number(i === state.step));
-      const highlightSettle = state.motion ? catchUp(elapsed, 145) : 1;
-      active.stepGlow.forEach((value, i, glow) => {
-        glow[i] = mix(value, Number(i === state.step), highlightSettle);
-      });
-    }
 
     for (const [chapter, layer] of layers) {
       const targetOpacity = chapter === state.chapter ? 1 : 0;
@@ -472,9 +425,16 @@
 
   function drawPlanes(project, layer, light) {
     const ink = rgb(sceneInk(layer.chapter, layer.theme));
-    if (layer.chapter === "intro") {
-      const travel = layer.travel;
-      const compact = width < 770;
+    const visible = layer.chapter === "intro" && reel.getBoundingClientRect().bottom > 45;
+    for (const cover of covers) {
+      if (cover.hidden !== !visible) cover.hidden = !visible;
+    }
+    if (visible) {
+      const travel = layer.travel * .5;
+      const bounds = reel.getBoundingClientRect();
+      const strength = smooth(clamp((bounds.bottom - 45) / Math.max(1, bounds.height * .8)));
+
+      const compact = stackedSteps.matches;
       const panels = reelFrames.map((artwork, i) => {
         const angle = (i - layer.phase) * tau / reelFrames.length;
         const facing = Math.cos(angle);
@@ -486,19 +446,17 @@
           pose: [
             artwork, center + travel * center * .38, -.48 + front * .48 + swing * .34 - travel * front * .52,
             1.69 - front * 2.08 - swing * .37 - travel * (1 + front * 1.2),
-            artwork >= 4 ? mix(1.34, 1.72, front) : mix(2.45, 3.3, front),
+            artwork >= 5 ? mix(1.34, 1.72, front) : mix(2.45, 3.95, front),
             -.30 - swing * .22 - travel * front * .2, facing * .54 + swing * .46,
             clamp(.68 + front * .30 + reelGlow[i] * .17) * (1 - travel * front * .46)
           ]
         };
       }).sort((a, b) => b.pose[3] - a.pose[3]);
-      panels.forEach(({ i, pose }) => {
-        const polygon = plane(project, pose, ink, layer.opacity, light, reelGlow[i]);
+      panels.forEach(({ i, pose }, depth) => {
+        covers[i].style.zIndex = depth + 1;
+        const polygon = plane(project, pose, ink, layer.opacity * strength, light, i);
         if (state.chapter === "intro" && layer.opacity > .24) hitFrames.push({ index: i, polygon });
       });
-    } else if (layer.chapter === "packaging") {
-      const artwork = layer.artwork;
-      plane(project, [artwork, 1.09, -.78, .55, artwork >= 4 ? 1.5 : 3.36, -.58, 1, .24], ink, layer.opacity, light);
     }
   }
 
@@ -512,7 +470,7 @@
     }
     const elapsed = lastPaint ? Math.min(timestamp - lastPaint, 80) : interval;
     lastPaint = timestamp;
-    document.documentElement.classList.add("scene-ready");
+    if (!document.documentElement.classList.contains("scene-ready")) document.documentElement.classList.add("scene-ready");
     blend = state.motion ? smooth(clamp((timestamp - sceneStarted) / 1480)) : 1;
     cameraTravel = mix(cameraTravel, state.motion && state.chapter === "intro" ? ease(clamp(state.progress * 1.52)) : 0, state.motion ? catchUp(elapsed, 175) : 1);
     const pointerSettle = state.motion ? catchUp(elapsed, 145) : 1;
@@ -523,14 +481,12 @@
     const project = makeCamera(time, elapsed);
     moveReel(elapsed);
     blendLayers(elapsed);
-    const processLayer = layers.get("process");
-    const processLayout = processLayer && layoutSteps(project);
     const light = followsLight(elapsed);
     const paleMode = state.theme === "light";
     const colorTarget = sceneInk(state.chapter, state.theme);
     const settle = state.motion ? catchUp(elapsed, 320) : 1;
     particleInk = particleInk ? particleInk.map((channel, i) => mix(channel, colorTarget[i], settle)) : colorTarget;
-    particlePresence = mix(particlePresence, state.chapter === "contact" ? .44 : 1, settle);
+    particlePresence = mix(particlePresence, state.chapter === "contact" ? .44 : state.chapter === "process" ? .2 : 1, settle);
     const ink = rgb(particleInk);
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     ctx.clearRect(0, 0, width, height);
@@ -542,26 +498,18 @@
     ctx.fillRect(0, 0, width, height);
     lightWash(light, particleInk, paleMode);
     grid(project, ink, (paleMode ? .09 : .12) * (.25 + .75 * particlePresence));
-    layers.forEach((layer) => wire(project, rgb(sceneInk(layer.chapter, layer.theme)), time, layer, processLayout?.positions));
+    wire(project, ink, time, layers.get(state.chapter));
 
     ctx.fillStyle = ink;
     const count = width < 600 ? 820 : pointCount;
-    const stepGlow = state.chapter === "process" ? processLayer.stepGlow : null;
     for (let n = 0; n < count; n++) {
       const i = Math.floor(n * pointCount / count), p = i * 3;
-      let [x, y, scale] = project(
+      const [x, y, scale] = project(
         mix(origin[p], target[p], blend),
         mix(origin[p + 1], target[p + 1], blend) + Math.sin(time * .68 + i * .31) * (state.motion ? .042 : 0),
         mix(origin[p + 2], target[p + 2], blend)
       );
-      const step = i % stepPoints.length;
-      if (processLayout?.offsets && i < ambientPointStart) {
-        const [dx, dy] = processLayout.offsets[step];
-        x += dx * processLayer.opacity;
-        y += dy * processLayer.opacity;
-      }
-      const emphasis = stepGlow ? stepGlow[step] :
-        Number(state.chapter === "analysis" && i % 3 === state.signal);
+      const emphasis = Number(state.chapter === "analysis" && i % 3 === state.signal);
       const star = i % 31 === 0;
       const lighting = illuminationAt(x, y, light) * (.4 + .6 * light.strength);
       const dot = clamp(scale / 94, .65, 1.65) * (star ? 2.1 : mix(1.06, 1.62, emphasis)) * (1 + .48 * lighting);
@@ -569,9 +517,9 @@
       ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot);
     }
 
-    if (processLayout) drawStepIcons(processLayout.positions, processLayer);
+    drawProcess(time, elapsed);
     hitFrames = [];
-    layers.forEach((layer) => drawPlanes(project, layer, light));
+    drawPlanes(project, layers.get(state.chapter), light);
 
     ctx.globalAlpha = 1;
     if (state.motion) requestPaint();
@@ -625,9 +573,9 @@
   }
 
   function pickStep(event) {
-    if (state.chapter !== "process" || (layers.get("process")?.opacity ?? 0) < .18 ||
-        !processChapter.contains(event.target) || event.target.closest("a, button")) return;
-    let closest = 26 ** 2;
+    if (!processChapter.contains(event.target) || event.target.closest("a, button")) return;
+    const field = sceneWindows.get("process").getBoundingClientRect();
+    let closest = clamp(field.height * .34, 26, 58) ** 2;
     let selected;
     stepIconPositions.forEach(([x, y], i) => {
       const distance = (event.clientX - x) ** 2 + (event.clientY - y) ** 2;
@@ -661,8 +609,22 @@
     stepControls[pickStep(event)]?.click();
   });
 
+  reel.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" || event.button !== 0) return;
+    dragOrigin = event.clientX;
+    reel.setPointerCapture(event.pointerId);
+  });
+  reel.addEventListener("pointercancel", () => { dragOrigin = undefined; });
+  reel.addEventListener("pointerup", event => {
+    if (dragOrigin === undefined) return;
+    const distance = event.clientX - dragOrigin;
+    dragOrigin = undefined;
+    if (Math.abs(distance) < 34) return;
+    swipeFinished = performance.now();
+    window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: distance < 0 ? 1 : -1 }));
+  });
   reel.addEventListener("click", (event) => {
-    if (event.pointerType === "touch" && performance.now() - swipeFinished < 320) return;
+    if (performance.now() - swipeFinished < 280) return;
     const picked = pickFrame(event.clientX, event.clientY);
     if (!picked) return;
     if (picked.index === state.reel) window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: 1 }));
@@ -707,6 +669,8 @@
   window.addEventListener("pointercancel", releasePointer);
   document.documentElement.addEventListener("pointerleave", releasePointer);
   window.addEventListener("resize", resize, { passive: true });
+  new ResizeObserver(requestPaint).observe(document.querySelector("main"));
+  document.fonts.ready.then(requestPaint);
   window.addEventListener("scroll", () => {
     if (!state.motion) requestPaint();
   }, { passive: true });
