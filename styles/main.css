@@ -453,6 +453,11 @@ button:enabled { cursor: pointer; }
   .scene-ready .process-steps.is-interactive li { padding-left: 0; border: 0; }
   .scene-ready .process-steps.is-interactive li::before { display: none; }
   .scene-ready .process-steps.is-interactive button { min-height: 3.7rem; padding-left: 3.65rem; }
+  .scene-ready .process-steps.is-interactive button::before {
+    content: "";
+    position: absolute;
+    inset: 0 100% 0 -8px;
+  }
   .process-readout { margin-left: .25rem; }
   .contact-layout { min-height: max(28rem, 66vh); align-content: end; }
   .contact-links { justify-content: start; }

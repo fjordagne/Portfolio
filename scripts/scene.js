@@ -346,14 +346,16 @@
         return;
       }
       const [x, y, scale] = positions[i];
-      // The outer particles sit at 0.60 world units. Leave a little room
-      // for parallax and a finger, without reaching the adjacent ring.
-      let radius = Math.max(24, scale * .68 + 6);
-      for (const [j, [otherX, otherY]] of positions.entries()) {
-        if (i !== j) radius = Math.min(radius, .49 * Math.hypot(x - otherX, y - otherY));
-      }
       if (target.hidden) target.hidden = false;
       if (target.matches(":active")) return;
+      // Keep the full padding above and below the ring. Clip only the
+      // sides that would cross the midpoint to the next projected icon.
+      const radius = Math.max(32, scale * .68 + 14);
+      const inset = neighbor => neighbor
+        ? Math.max(0, 50 * (1 - Math.abs(neighbor[0] - x) / (2 * radius))) : 0;
+      const left = inset(positions[i - 1]);
+      const right = inset(positions[i + 1]);
+      target.style.clipPath = left || right ? `inset(0 ${right}% 0 ${left}%)` : "";
       target.style.transform = `translate3d(${x - radius}px, ${y - radius}px, 0) scale(${radius / 50})`;
     });
   }
