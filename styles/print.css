@@ -1,13 +1,13 @@
 @page { size: A4; margin: 14mm 16mm; }
 
-:root { color-scheme: light; }
-body.cv-page { color: #111; background: #fff; font-size: 10.5pt; }
+:root, :root[data-theme] { color-scheme: light; background: #fff; --rule: #afbbc2; }
+body.cv-page { color: #111; background: #fff; font-size: 10.5pt; line-height: 1.35; }
 .site-header, .site-footer, .skip-link, .cv-heading .actions { display: none !important; }
 .cv-main { width: 100%; padding: 0; }
 .cv-heading { display: block; padding-bottom: 5mm; }
 .cv-heading h1 { font-size: 34pt; }
 .cv-heading .cv-role { color: #232323; font-size: 13pt; }
-.cv-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 47mm); gap: 9mm; margin-top: 6mm; }
+.cv-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 48mm); gap: 8mm; margin-top: 6mm; }
 .cv-content, .cv-sidebar { gap: 5mm; }
 .cv-content section + section, .cv-sidebar section + section { padding-top: 4mm; }
 .cv-layout section { break-inside: avoid; }
@@ -15,3 +15,8 @@ body.cv-page { color: #111; background: #fff; font-size: 10.5pt; }
 .cv-layout h3 { font-size: 11pt; }
 .cv-layout a { color: #111; }
 .cv-layout p, .cv-layout li { color: #232323; }
+.cv-content :is(p, ul) + h3 { margin-top: 3mm; }
+.cv-layout h2, .cv-role { color: #154359; }
+.cv-layout ul { margin-top: 1mm; }
+.cv-layout h3 { margin-bottom: .6mm; }
+.cv-layout h3 + p:has(+ ul) { color: #405667; font-size: 10pt; }
