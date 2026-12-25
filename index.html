@@ -13,9 +13,9 @@
   <link rel="canonical" href="https://fjordagne.github.io/Portfolio/">
   <link rel="icon" href="favicon.svg?v=2b9ec2b9fa" type="image/svg+xml">
   <link rel="preload" href="assets/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles/main.css?v=7030fb2772">
-  <script src="scripts/scene.js?v=c1427deb2a" defer></script>
-  <script src="scripts/main.js?v=2dd39ed06d" defer></script>
+  <link rel="stylesheet" href="styles/main.css?v=1d44678f19">
+  <script src="scripts/scene.js?v=199d7331af" defer></script>
+  <script src="scripts/main.js?v=f8885a8e40" defer></script>
   <title>Fjord Agne | YouTube Data Analyst</title>
 </head>
 <body class="portfolio">
@@ -235,23 +235,34 @@
       <div class="shell section" id="packaging">
         <h2 class="chapter-heading" id="gallery-title">Explore how each thumbnail guides the eye and sets up the title.</h2>
         <div class="editing-stage" data-gallery hidden>
-          <div class="art-bay" data-art-bay>
-            <div class="art-stage" data-art-stage>
-              <img data-featured-art src="assets/work/long-openai.webp" width="760" height="428" alt="">
-              <div class="art-annotations" aria-hidden="true">
-                <i class="art-region" data-art-region="focal"><span>Focal point</span></i>
-                <i class="art-region" data-art-region="title"><span>Headline</span></i>
-              </div>
-            </div>
+          <div class="art-bay" data-art-bay data-scene-window="packaging" role="group" aria-label="Thumbnail carousel">
+            <template data-art-template>
+              <button type="button" class="art-stage">
+                <img alt="" draggable="false">
+                <span class="art-annotations" aria-hidden="true">
+                  <span class="art-region" data-art-region="focal"><span>Focal point</span></span>
+                  <span class="art-region" data-art-region="title"><span>Headline</span></span>
+                </span>
+              </button>
+            </template>
           </div>
           <div class="art-notes">
             <h3 data-art-title>AI and technology</h3>
             <p data-art-note aria-live="polite"></p>
-            <div class="art-controls" aria-label="Thumbnail preview mode">
-              <button type="button" data-art-mode="feed" aria-pressed="true">Feed</button>
-              <button type="button" data-art-mode="composition" aria-pressed="false">Composition</button>
+            <div class="art-controls" role="group" aria-label="Thumbnail preview controls">
+              <button type="button" data-art-mode="feed" aria-pressed="true">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M3 21h12M10 8l5 3-5 3z"/></svg>
+                Feed
+              </button>
+              <button type="button" data-art-mode="composition" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16m6-16v16M2 12h20"/></svg>
+                Composition
+              </button>
+              <a class="text-link" data-art-original data-preview="AI and technology" href="assets/work/long-openai.png" title="Enlarge artwork">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+                <span class="sr-only">Enlarge artwork</span>
+              </a>
             </div>
-            <a class="text-link" data-art-original data-preview="AI and technology" href="assets/work/long-openai.png">Enlarge artwork</a>
           </div>
         </div>
 

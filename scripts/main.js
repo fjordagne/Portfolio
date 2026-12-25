@@ -214,81 +214,140 @@ if (reel) {
 const gallery = document.querySelector("[data-gallery]");
 if (gallery) {
   const artBay = gallery.querySelector("[data-art-bay]");
-  const artStage = gallery.querySelector("[data-art-stage]");
-  const featured = gallery.querySelector("[data-featured-art]");
+  const template = gallery.querySelector("[data-art-template]");
   const title = gallery.querySelector("[data-art-title]");
   const note = gallery.querySelector("[data-art-note]");
   const original = gallery.querySelector("[data-art-original]");
   const shots = [...document.querySelectorAll("[data-shot]")];
   const modes = [...gallery.querySelectorAll("[data-art-mode]")];
-  let outgoingArt;
+  const wrap = index => (index + shots.length) % shots.length;
 
-  function setRegion(region, coords) {
-    const mark = gallery.querySelector(`[data-art-region="${region}"]`);
-    const values = coords.split(" ");
-    ["x", "y", "w", "h"].forEach((key, i) => mark.style.setProperty("--" + key, values[i] + "%"));
-  }
+  // Move the actual previews between the foreground and the wings.
+  const covers = shots.map((shot, index) => {
+    const source = shot.querySelector("img");
+    const cover = template.content.firstElementChild.cloneNode(true);
+    const image = cover.querySelector("img");
+    image.src = source.src;
+    image.width = Number(source.getAttribute("width"));
+    image.height = Number(source.getAttribute("height"));
+    cover.classList.toggle("is-portrait", image.height > image.width);
+    cover.style.setProperty("--artwork", 'url("' + source.src + '")');
+    for (const region of cover.querySelectorAll("[data-art-region]")) {
+      const coords = region.dataset.artRegion === "title" ? shot.dataset.type : shot.dataset.focal;
+      coords.split(" ").forEach((value, i) => {
+        region.style.setProperty(["--x", "--y", "--w", "--h"][i], value + "%");
+      });
+    }
+    cover.addEventListener("click", event => {
+      if (event.detail && dragged) return;
+      if (index === state.artwork) original.click();
+      else selectArt(index);
+    });
+    artBay.append(cover);
+    return cover;
+  });
 
   function selectArt(index) {
     const shot = shots[index];
-    const image = shot.querySelector("img");
-    outgoingArt?.remove();
-    if (state.motion && index !== state.artwork && featured.complete && featured.naturalWidth) {
-      const bayBounds = artBay.getBoundingClientRect();
-      const bounds = featured.getBoundingClientRect();
-      const ghost = new Image();
-      ghost.src = featured.src;
-      ghost.alt = "";
-      ghost.setAttribute("aria-hidden", "true");
-      ghost.className = "art-ghost";
-      Object.assign(ghost.style, {
-        left: `${bounds.left - bayBounds.left}px`, top: `${bounds.top - bayBounds.top}px`,
-        width: `${bounds.width}px`, height: `${bounds.height}px`
-      });
-      artBay.append(ghost);
-      outgoingArt = ghost;
-      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 430, easing: "ease-out", fill: "forwards" })
-        .finished.then(() => ghost.remove(), () => ghost.remove());
-      featured.getAnimations().forEach((animation) => animation.cancel());
-      featured.animate([{ opacity: .4, transform: "scale(.985)" }, { opacity: 1, transform: "scale(1)" }],
-        { duration: 480, easing: "cubic-bezier(.22,.76,.3,1)" });
-    }
-    shots.forEach((item, i) => {
-      if (i === index) item.setAttribute("aria-current", "true");
-      else item.removeAttribute("aria-current");
+    const selected = covers[index];
+    const focusInBay = artBay.contains(document.activeElement);
+    covers.forEach((cover, i) => {
+      const offset = wrap(i - index);
+      const slot = offset === 0 ? "center" : offset === 1 ? "right" : offset === shots.length - 1 ? "left" : "back";
+      cover.dataset.slot = slot;
+      cover.tabIndex = offset === 0 ? 0 : -1;
+      cover.inert = slot === "back" || (offset !== 0 && artBay.classList.contains("is-composition"));
+      cover.setAttribute("aria-label", (offset === 0 ? "Enlarge " : "Show ") + shots[i].dataset.name);
+      if (offset === 0) shots[i].setAttribute("aria-current", "true");
+      else shots[i].removeAttribute("aria-current");
     });
-    featured.src = image.src;
-    featured.alt = image.alt;
-    featured.width = Number(image.getAttribute("width"));
-    featured.height = Number(image.getAttribute("height"));
-    artStage.classList.toggle("is-portrait", featured.height > featured.width);
+    if (focusInBay) selected.focus({ preventScroll: true });
+    artBay.classList.toggle("has-portrait", selected.classList.contains("is-portrait"));
     title.textContent = shot.dataset.name;
     note.textContent = shot.dataset.note;
     original.href = shot.href;
     original.dataset.preview = shot.dataset.name;
-    setRegion("focal", shot.dataset.focal);
-    setRegion("title", shot.dataset.type);
     state.artwork = index;
     updateScene();
   }
 
   function selectMode(mode) {
-    artStage.classList.toggle("is-feed", mode === "feed");
-    artStage.classList.toggle("is-composition", mode === "composition");
-    modes.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.artMode === mode)));
+    artBay.classList.toggle("is-composition", mode === "composition");
+    modes.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.artMode === mode)));
+    selectArt(state.artwork);
   }
 
+  function navigate(event) {
+    if (hasModifier(event) || !["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = event.key === "Home" ? 0 : event.key === "End" ? shots.length - 1 :
+      wrap(state.artwork + (event.key === "ArrowRight" ? 1 : -1));
+    selectArt(index);
+    if (!artBay.contains(event.target)) shots[index].focus({ preventScroll: true });
+  }
+
+  let drag;
+  let dragged = false;
+  artBay.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    drag = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    dragged = false;
+    event.target.setPointerCapture(event.pointerId);
+  });
+  artBay.addEventListener("pointermove", event => {
+    if (drag && drag.id === event.pointerId) {
+      const dx = event.clientX - drag.x;
+      if (Math.abs(dx) > 9) dragged = true;
+      if (dragged && state.motion) artBay.style.setProperty("--drag", Math.max(-60, Math.min(dx * .45, 60)) + "px");
+    } else if (state.motion && event.pointerType === "mouse") {
+      const box = artBay.getBoundingClientRect();
+      const x = (event.clientX - box.left) / box.width;
+      const y = (event.clientY - box.top) / box.height;
+      artBay.style.setProperty("--yaw", (x - .5) * 9 + "deg");
+      artBay.style.setProperty("--pitch", (.5 - y) * 7 + "deg");
+      artBay.style.setProperty("--spot", x * 100 + "% " + y * 100 + "%");
+    }
+  });
+  function finishDrag(event) {
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag = undefined;
+    artBay.style.removeProperty("--drag");
+    if (event.type === "pointerup" && Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      dragged = true;
+      selectArt(wrap(state.artwork + (dx < 0 ? 1 : -1)));
+    }
+  }
+  artBay.addEventListener("pointerup", finishDrag);
+  artBay.addEventListener("pointercancel", finishDrag);
+  artBay.addEventListener("lostpointercapture", finishDrag);
+  artBay.addEventListener("pointerleave", () => {
+    for (const key of ["--yaw", "--pitch", "--spot"]) artBay.style.removeProperty(key);
+  });
+  artBay.addEventListener("keydown", navigate);
   shots.forEach((shot, index) => {
-    shot.addEventListener("click", (event) => {
+    shot.addEventListener("keydown", navigate);
+    shot.addEventListener("click", event => {
       if (hasModifier(event)) return;
       event.preventDefault();
       selectArt(index);
+      if (artBay.getBoundingClientRect().top < 0) artBay.scrollIntoView({ block: "start" });
     });
   });
-  modes.forEach((button) => button.addEventListener("click", () => selectMode(button.dataset.artMode)));
+  modes.forEach(button => {
+    const activate = () => {
+      if (button.getAttribute("aria-pressed") !== "true") selectMode(button.dataset.artMode);
+    };
+    // Touch browsers may suppress the click immediately after a swipe.
+    button.addEventListener("pointerup", event => {
+      if (event.pointerType === "touch" && event.isPrimary &&
+          button.contains(document.elementFromPoint(event.clientX, event.clientY))) activate();
+    });
+    button.addEventListener("click", activate);
+  });
   gallery.hidden = false;
   selectMode("feed");
-  selectArt(0);
 }
 
 const steps = document.querySelector("[data-steps]");

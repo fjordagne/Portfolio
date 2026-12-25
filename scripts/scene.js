@@ -71,12 +71,12 @@
     "M12 3v3 M12 14v7 M4 6h13l4 4-4 4H4Z" // Recommend
   ].map((data) => new Path2D(data));
   const palette = {
-    dark: { blue: [140, 237, 240], peach: [245, 183, 155], gold: [225, 202, 136] },
-    light: { blue: [8, 101, 121], peach: [138, 66, 41], gold: [115, 83, 25] }
+    dark: { blue: [140, 237, 240], gold: [225, 202, 136] },
+    light: { blue: [8, 101, 121], gold: [115, 83, 25] }
   };
 
   function sceneInk(chapter, theme) {
-    const tone = chapter === "packaging" ? "peach" : chapter === "process" ? "gold" : "blue";
+    const tone = chapter === "process" ? "gold" : "blue";
     return palette[theme][tone];
   }
 
@@ -93,6 +93,12 @@
     const end = channelEnds[branch];
     const turn = u * u * (3 - 2 * u);
     return [mix(startX, end[0], u), end[1] * turn, end[2] * u + Math.sin(Math.PI * u) * .58];
+  }
+
+  function galleryOrbit(angle, band) {
+    const x = Math.cos(angle);
+    const y = Math.sin(angle);
+    return [x * (3.55 + .12 * band), y * (1.91 + .13 * band) + x * band * .24, y * .76 - x * .48];
   }
 
   function positionFor(chapter, i) {
@@ -119,12 +125,7 @@
       return [x, y + Math.cos(angle) * spread * radial, z + Math.sin(angle) * spread * radial];
     }
     if (chapter === "packaging") {
-      const layer = (i % 6) - 2.5;
-      const p = noise(i + 21) * 4;
-      const sides = [[-1.78, -.96], [1.78, -.96], [1.78, .96], [-1.78, .96]];
-      const at = sides[Math.floor(p)];
-      const next = sides[(Math.floor(p) + 1) % 4];
-      return [mix(at[0], next[0], p % 1) + layer * .43, mix(at[1], next[1], p % 1) - layer * .16, layer * .57];
+      return galleryOrbit(angle, (i % 5) - 2 + radial - .5);
     }
     if (chapter === "process") {
       const [x, y, z] = stepPoints[i % 5];
@@ -331,6 +332,17 @@
         ctx.arc(x, y, active ? 5 : 2.8, 0, tau);
         ctx.fill();
       }
+    } else if (layer.chapter === "packaging") {
+      for (let band = -2; band <= 2; band++) {
+        const orbit = Array.from({ length: 81 }, (_, i) => project(...galleryOrbit(i * tau / 80, band)));
+        path(orbit, ink, strength * .19);
+        const [x, y] = project(...galleryOrbit(time * .28 + band * 2.3, band));
+        ctx.globalAlpha = strength * .8;
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.9, 0, tau);
+        ctx.fill();
+      }
     } else if (layer.chapter === "process") {
       path(processPositions, ink, strength * .41);
       path(processPositions.slice(0, layer.step + 1), ink, strength * .88, 1.9);
@@ -526,9 +538,6 @@
         const polygon = plane(project, pose, ink, layer.opacity, light, reelGlow[i]);
         if (state.chapter === "intro" && layer.opacity > .24) hitFrames.push({ index: i, polygon });
       });
-    } else if (layer.chapter === "packaging") {
-      const artwork = layer.artwork;
-      plane(project, [artwork, 1.09, -.78, .55, artwork >= 4 ? 1.5 : 3.36, -.58, 1, .24], ink, layer.opacity, light);
     }
   }
 
