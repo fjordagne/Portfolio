@@ -26,11 +26,11 @@ Keep raw client exports and confidential screenshots outside this repository. Re
 
 - `assets/work/` contains the original artwork and smaller WebP previews. The gallery opens the full-resolution originals.
 - Manrope and Instrument Serif are hosted locally in `assets/` under their included SIL Open Font Licenses.
-- `scripts/scene.js` projects the particle field into a canvas and positions cover images using the same camera with CSS matrix3d transforms. The camera and scene update with the active chapter, analytics selection, and packaging artwork. Scene playback pauses when the browser tab is hidden and honors the visitor's motion preference.
+- `scripts/scene.js` projects the particle field and artwork planes from 3D coordinates into a Canvas. The camera and scene update with the active chapter, analytics selection, and packaging artwork. Scene playback pauses when the browser tab is hidden and honors the visitor's motion preference.
 - `scripts/main.js` connects the chapter navigation, analytics tabs, filmstrip, composition annotations, process steps, and artwork viewer to the page. The written case studies and original artwork links are available before JavaScript is initialized.
 - `cv.html` is the updated web CV. Its print stylesheet targets A4. The existing English PDF at `assets/Fjord_Agne_CV_EN.pdf` is a separate downloadable file.
 - `qa-ambient.ps1` refers to the previous design and its ambient effects.
 
 ## GitHub Pages
 
-Update the version query strings in both HTML files whenever shared assets change to avoid stale cached files. The existing GitHub Actions workflow deploys the repository root on pushes to `main`. Both pages retain the beta `noindex, nofollow` meta tag. Review the case wording, source dates, permissions, and current CV PDF before changing that setting.
+The existing GitHub Actions workflow deploys the repository root on pushes to `main`. Both pages retain the beta `noindex, nofollow` meta tag. Review the case wording, source dates, permissions, and current CV PDF before changing that setting.
