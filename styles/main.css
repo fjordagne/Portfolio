@@ -162,8 +162,10 @@ button:enabled { cursor: pointer; }
 .hero-proof strong { display: block; font-size: clamp(2.7rem, 5.1vw, 5rem); line-height: 1.08; letter-spacing: -.08em; }
 .hero-proof p { color: var(--soft); font-size: .875rem; line-height: 1.4; }
 .hero-reel.is-over-frame { cursor: pointer; }
+.hero-reel:active { cursor: grabbing; }
 .hero-reel {
   position: relative;
+  user-select: none;
   min-height: clamp(14rem, 28vw, 24rem);
   touch-action: pan-y pinch-zoom;
 }
@@ -346,7 +348,17 @@ button:enabled { cursor: pointer; }
 .process-stage { position: relative; margin-top: clamp(2rem, 3.5vw, 3.4rem); }
 .process-field { display: none; }
 .scene-ready .process-field { display: block; height: clamp(4.5rem, 10vw, 8.5rem); }
-.process.is-over-step-icon { cursor: pointer; }
+.step-target {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  transform-origin: top left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
 .process-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -436,6 +448,7 @@ button:enabled { cursor: pointer; }
   .process-steps button { padding-inline: .6rem; text-align: left; }
   .process-steps li p { padding-bottom: .85rem; }
   .scene-ready .process-field { display: none; }
+  .step-target { display: none; }
   .scene-ready .process-steps.is-interactive { margin-left: 0; }
   .scene-ready .process-steps.is-interactive li { padding-left: 0; border: 0; }
   .scene-ready .process-steps.is-interactive li::before { display: none; }

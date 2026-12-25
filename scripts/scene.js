@@ -26,9 +26,17 @@
   const lamp = { x: .73, y: .43, strength: 0 };
   let hitFrames = [];
   let hoveredFrame = -1;
-  const stepIconPositions = [];
+  // Give each projected ring a real hit area on its existing button. The
+  // browser then handles focus, hover and touch without a second click path.
+  const stepTargets = stepControls.map(control => {
+    const target = document.createElement("span");
+    target.className = "step-target";
+    target.setAttribute("aria-hidden", "true");
+    target.hidden = true;
+    control.append(target);
+    return target;
+  });
   let swipeOrigin;
-  let swipeFinished = -Infinity;
   let width = 1;
   let height = 1;
   let pixelRatio = 1;
@@ -329,6 +337,27 @@
     }
   }
 
+  function placeStepTargets(positions, opacity) {
+    const active = state.chapter === "process" && opacity >= .18 && !stackedSteps.matches;
+    const bounds = active && processChapter.getBoundingClientRect();
+    stepTargets.forEach((target, i) => {
+      if (!active || positions[i][1] < bounds.top || positions[i][1] > bounds.bottom) {
+        if (!target.hidden) target.hidden = true;
+        return;
+      }
+      const [x, y, scale] = positions[i];
+      // The outer particles sit at 0.60 world units. Leave a little room
+      // for parallax and a finger, without reaching the adjacent ring.
+      let radius = Math.max(24, scale * .68 + 6);
+      for (const [j, [otherX, otherY]] of positions.entries()) {
+        if (i !== j) radius = Math.min(radius, .49 * Math.hypot(x - otherX, y - otherY));
+      }
+      if (target.hidden) target.hidden = false;
+      if (target.matches(":active")) return;
+      target.style.transform = `translate3d(${x - radius}px, ${y - radius}px, 0) scale(${radius / 50})`;
+    });
+  }
+
   function drawStepIcons(positions, layer) {
     const paleMode = layer.theme === "light";
     const gold = sceneInk("process", layer.theme);
@@ -336,7 +365,6 @@
     const compact = stackedSteps.matches;
     const idleOpacity = paleMode ? (compact ? .78 : .58) : (compact ? .63 : .43);
     positions.forEach(([x, y, scale], i) => {
-      stepIconPositions[i] = [x, y];
       const emphasis = layer.stepGlow[i];
       const size = clamp(scale * .42, compact ? 22 : 15, 28) * (1 + emphasis * .12) / 24;
       const icon = stepIcons[i];
@@ -525,6 +553,7 @@
     blendLayers(elapsed);
     const processLayer = layers.get("process");
     const processLayout = processLayer && layoutSteps(project);
+    if (processLayer) placeStepTargets(processLayout.positions, processLayer.opacity);
     const light = followsLight(elapsed);
     const paleMode = state.theme === "light";
     const colorTarget = sceneInk(state.chapter, state.theme);
@@ -592,6 +621,7 @@
 
   window.addEventListener("portfolio:scene", ({ detail }) => {
     if (state.chapter !== detail.chapter) {
+      if (state.chapter === "process") stepTargets.forEach(target => { target.hidden = true; });
       const nextOrigin = new Float32Array(target.length);
       for (let i = 0; i < target.length; i++) nextOrigin[i] = mix(origin[i], target[i], blend);
       origin = nextOrigin;
@@ -624,20 +654,6 @@
     return hitFrames.findLast(({ polygon }) => containsPoint(polygon, x, y));
   }
 
-  function pickStep(event) {
-    if (state.chapter !== "process" || (layers.get("process")?.opacity ?? 0) < .18 ||
-        !processChapter.contains(event.target) || event.target.closest("a, button")) return;
-    let closest = 26 ** 2;
-    let selected;
-    stepIconPositions.forEach(([x, y], i) => {
-      const distance = (event.clientX - x) ** 2 + (event.clientY - y) ** 2;
-      if (distance >= closest) return;
-      closest = distance;
-      selected = i;
-    });
-    return selected;
-  }
-
   function positionPointer(x, y) {
     pointer.engaged = true;
     pointer.x = clamp(x / width) * 2 - 1;
@@ -648,7 +664,6 @@
     pointer.engaged = false;
     setHoveredFrame(-1);
     reel.classList.remove("is-over-frame");
-    processChapter.classList.remove("is-over-step-icon");
   }
 
   function setHoveredFrame(index) {
@@ -657,35 +672,33 @@
     requestPaint();
   }
 
-  processChapter.addEventListener("click", (event) => {
-    stepControls[pickStep(event)]?.click();
+  // Pick at press time so the camera cannot move a different cover under a tap.
+  reel.addEventListener("pointerdown", event => {
+    if (!event.isPrimary) {
+      swipeOrigin = undefined;
+      return;
+    }
+    if (event.button !== 0 || state.chapter !== "intro") return;
+    const { pointerId, clientX: x, clientY: y } = event;
+    swipeOrigin = { pointerId, x, y, index: pickFrame(x, y)?.index };
+    reel.setPointerCapture(pointerId);
   });
-
-  reel.addEventListener("click", (event) => {
-    if (event.pointerType === "touch" && performance.now() - swipeFinished < 320) return;
-    const picked = pickFrame(event.clientX, event.clientY);
-    if (!picked) return;
-    if (picked.index === state.reel) window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: 1 }));
-    else window.dispatchEvent(new CustomEvent("portfolio:reel-pick", { detail: picked.index }));
-  });
-
-  reel.addEventListener("touchstart", (event) => {
-    const touch = event.touches[0];
-    swipeOrigin = event.touches.length === 1 && state.chapter === "intro"
-      ? { x: touch.clientX, y: touch.clientY }
-      : undefined;
-  }, { passive: true });
-  reel.addEventListener("touchend", (event) => {
-    if (!swipeOrigin) return;
-    const touch = event.changedTouches[0];
-    const dx = touch.clientX - swipeOrigin.x;
-    const dy = touch.clientY - swipeOrigin.y;
+  reel.addEventListener("pointerup", event => {
+    if (swipeOrigin?.pointerId !== event.pointerId) return;
+    const { x, y, index } = swipeOrigin;
     swipeOrigin = undefined;
-    if (Math.abs(dx) < 45 || Math.abs(dx) < 1.3 * Math.abs(dy)) return;
-    swipeFinished = performance.now();
-    window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: dx < 0 ? 1 : -1 }));
-  }, { passive: true });
-  reel.addEventListener("touchcancel", () => { swipeOrigin = undefined; }, { passive: true });
+    if (state.chapter !== "intro") return;
+    const dx = event.clientX - x, dy = event.clientY - y;
+    if (Math.abs(dx) >= 45 && Math.abs(dx) >= 1.3 * Math.abs(dy)) {
+      window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: dx < 0 ? 1 : -1 }));
+    } else if (index !== undefined && Math.hypot(dx, dy) < 14) {
+      if (index === state.reel) window.dispatchEvent(new CustomEvent("portfolio:reel-step", { detail: 1 }));
+      else window.dispatchEvent(new CustomEvent("portfolio:reel-pick", { detail: index }));
+    }
+  });
+  reel.addEventListener("lostpointercapture", event => {
+    if (swipeOrigin?.pointerId === event.pointerId) swipeOrigin = undefined;
+  });
 
   window.addEventListener("pointermove", (event) => {
     positionPointer(event.clientX, event.clientY);
@@ -693,7 +706,6 @@
     const picked = reel.contains(event.target) && pickFrame(event.clientX, event.clientY);
     setHoveredFrame(picked?.index ?? -1);
     reel.classList.toggle("is-over-frame", Boolean(picked));
-    processChapter.classList.toggle("is-over-step-icon", pickStep(event) !== undefined);
   }, { passive: true });
   window.addEventListener("pointerdown", ({ pointerType, clientX, clientY }) => {
     if (pointerType === "touch") positionPointer(clientX, clientY);

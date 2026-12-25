@@ -309,7 +309,22 @@ if (steps && readout) {
 
   steps.classList.add("is-interactive");
   readout.hidden = false;
-  items.forEach((item, index) => item.querySelector("button").addEventListener("click", () => selectStep(index)));
+  const controls = items.map(item => item.querySelector("button"));
+  controls.forEach((control, index) => {
+    control.addEventListener("click", () => selectStep(index));
+    control.addEventListener("keydown", event => {
+      if (hasModifier(event)) return;
+      let next;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % controls.length;
+      if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index + controls.length - 1) % controls.length;
+      if (event.key === "Home") next = 0;
+      if (event.key === "End") next = controls.length - 1;
+      if (next === undefined) return;
+      event.preventDefault();
+      controls[next].focus();
+      selectStep(next);
+    });
+  });
   selectStep(0);
 }
 
